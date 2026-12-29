@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+reports/
+*.db
+
+# Secrets and local config - NEVER commit these
+.env
+terraform/terraform.tfvars
+terraform/backend.hcl
+gha-creds-*.json
+*.pem
+*.key
+
+# Terraform working files (state lives in the GCS bucket)
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/.terraform.tfstate.lock.info
+
+# Local artifacts
+.bin/
+backups/
+.incident
