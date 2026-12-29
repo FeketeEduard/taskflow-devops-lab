@@ -1,0 +1,54 @@
+[project]
+name = "taskflow"
+version = "1.0.0"
+description = "TaskFlow - a small task API used as a DevOps/cloud engineering training ground"
+requires-python = ">=3.13"
+
+# ------------------------------------------------------------------ ruff
+# Ruff = linter + formatter in one very fast tool (replaces flake8, isort, black).
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+extend-exclude = [".venv", ".tools"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, B bugbear, UP pyupgrade,
+# S bandit-style security rules, SIM simplify, RUF ruff-specific.
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["B008"]  # FastAPI's Depends() in defaults is the intended pattern
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]  # assert and fake passwords are fine in tests
+"monitoring/**" = ["E501"]                        # long PromQL strings read better unwrapped
+"scripts/**" = ["S310", "S311", "S603", "S607"]  # CLI-given URLs, non-crypto random, calling kubectl
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs a real PostgreSQL (set TASKFLOW_TEST_DATABASE_URL)",
+]
+filterwarnings = ["error::DeprecationWarning:app.*"]
+
+# -------------------------------------------------------------- coverage
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90          # CI fails if test coverage drops below 90 %
+show_missing = true
+skip_covered = true
+
+# ------------------------------------------------------------------ mypy
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["tests/", "scripts/"]
+
+# ---------------------------------------------------------------- bandit
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", ".tools"]

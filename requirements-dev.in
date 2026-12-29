@@ -1,0 +1,13 @@
+# Development & CI tooling. Includes the runtime deps so one install gives you everything.
+#   pip-compile --generate-hashes --strip-extras -o requirements-dev.txt requirements-dev.in
+-c requirements.txt
+-r requirements.in
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx2==2.18.4
+ruff==0.17.8
+mypy==2.5.0
+bandit[sarif]==1.9.4
+pip-audit==2.10.1
+pip-tools
+yamllint==1.38.0
