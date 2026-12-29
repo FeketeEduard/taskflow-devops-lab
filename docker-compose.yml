@@ -1,0 +1,83 @@
+# Local environment: app + PostgreSQL + Prometheus + Grafana.
+#
+#   cp .env.example .env        # once; then edit the passwords
+#   docker compose up -d --build
+#   open http://localhost:8000/docs  (API)
+#        http://localhost:9090       (Prometheus)
+#        http://localhost:3000       (Grafana, user admin)
+#
+# All ports bind to 127.0.0.1 only: nothing is exposed to your network.
+name: taskflow
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: taskflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: taskflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      args:
+        APP_VERSION: local
+    image: taskflow:local
+    environment:
+      TASKFLOW_DATABASE_URL: postgresql+psycopg://taskflow:${POSTGRES_PASSWORD}@postgres:5432/taskflow
+      TASKFLOW_ENVIRONMENT: local
+      TASKFLOW_CHAOS_ERROR_RATE: ${TASKFLOW_CHAOS_ERROR_RATE:-0}
+      TASKFLOW_CHAOS_LATENCY_MS: ${TASKFLOW_CHAOS_LATENCY_MS:-0}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    # The same hardening we apply in Kubernetes, so problems show up early:
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on: [app]
+
+  grafana:
+    image: grafana/grafana:12.4.18
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus]
+
+volumes:
+  pgdata:
+  promdata:
+  grafanadata:

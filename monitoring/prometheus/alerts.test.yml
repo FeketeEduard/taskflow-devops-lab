@@ -1,0 +1,56 @@
+# Unit tests for alerting rules. Yes, alerts can (and should) be tested too:
+#   promtool test rules monitoring/prometheus/alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: error rate above 5% fires after 2 minutes
+    interval: 1m
+    input_series:
+      # 10 req/min succeed, 2 req/min fail  ->  ~17% errors
+      - series: 'taskflow_http_requests_total{status="200", route="/api/v1/tasks", method="GET"}'
+        values: "0+600x15"
+      - series: 'taskflow_http_requests_total{status="503", route="/api/v1/tasks", method="GET"}'
+        values: "0+120x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TaskflowHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 5% of requests are failing"
+              description: "Error ratio is 16.67% over the last 5 minutes."
+              runbook: "docs/labs/10-incident-response.md#taskflowhigherrorrate"
+
+  - name: healthy traffic does not alert
+    interval: 1m
+    input_series:
+      - series: 'taskflow_http_requests_total{status="200", route="/api/v1/tasks", method="GET"}'
+        values: "0+600x15"
+      - series: 'taskflow_http_requests_total{status="500", route="/api/v1/tasks", method="GET"}'
+        values: "0+1x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TaskflowHighErrorRate
+        exp_alerts: []
+
+  - name: target down fires
+    interval: 1m
+    input_series:
+      - series: 'up{job="taskflow", instance="app:8000"}'
+        values: "1 1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TaskflowDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: taskflow
+              instance: app:8000
+            exp_annotations:
+              summary: "TaskFlow is not being scraped / is down"
+              description: "Prometheus cannot reach any TaskFlow instance for 1 minute."
+              runbook: "docs/labs/10-incident-response.md#taskflowdown"

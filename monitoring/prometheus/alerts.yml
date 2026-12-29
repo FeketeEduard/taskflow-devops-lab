@@ -1,0 +1,48 @@
+# Alerting rules. Same rules as k8s/monitoring/prometheusrule.yaml.
+# Validate with:  promtool check rules monitoring/prometheus/alerts.yml
+# Unit-test with: promtool test rules monitoring/prometheus/alerts.test.yml
+groups:
+  - name: taskflow.rules
+    rules:
+      # Recording rules pre-compute expensive queries; dashboards and alerts reuse them.
+      - record: taskflow:http_requests:rate5m
+        expr: sum(rate(taskflow_http_requests_total[5m]))
+      - record: taskflow:http_errors:ratio_rate5m
+        expr: |
+          sum(rate(taskflow_http_requests_total{status=~"5.."}[5m]))
+            /
+          clamp_min(sum(rate(taskflow_http_requests_total[5m])), 1e-9)
+      - record: taskflow:http_latency:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(taskflow_http_request_duration_seconds_bucket[5m])))
+
+  - name: taskflow.alerts
+    rules:
+      - alert: TaskflowDown
+        expr: up{job="taskflow"} == 0 or absent(up{job="taskflow"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TaskFlow is not being scraped / is down"
+          description: "Prometheus cannot reach any TaskFlow instance for 1 minute."
+          runbook: "docs/labs/10-incident-response.md#taskflowdown"
+
+      - alert: TaskflowHighErrorRate
+        expr: taskflow:http_errors:ratio_rate5m > 0.05 and taskflow:http_requests:rate5m > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of requests are failing"
+          description: "Error ratio is {{ $value | humanizePercentage }} over the last 5 minutes."
+          runbook: "docs/labs/10-incident-response.md#taskflowhigherrorrate"
+
+      - alert: TaskflowHighLatency
+        expr: taskflow:http_latency:p95_5m > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency above 500 ms"
+          description: "95% of requests are slower than {{ $value | humanizeDuration }}."
+          runbook: "docs/labs/10-incident-response.md#taskflowhighlatency"

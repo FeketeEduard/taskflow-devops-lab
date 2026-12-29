@@ -1,0 +1,7 @@
+# Everything not needed inside the image stays out of the build context.
+# Smaller context = faster builds, and secrets in .env never reach the image.
+*
+!app/
+!requirements.txt
+**/__pycache__
+**/*.pyc

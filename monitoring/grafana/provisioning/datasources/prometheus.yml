@@ -1,0 +1,11 @@
+# Grafana "provisioning": datasources and dashboards defined as files (config as code),
+# instead of clicking them together in the UI where nobody can review or restore them.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus          # dashboards refer to this uid
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
