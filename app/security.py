@@ -2,6 +2,7 @@
 
 import hashlib
 import secrets
+import time
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -16,6 +17,11 @@ from app.models import User
 # flag it as a possible password: a false positive, suppressed explicitly.
 TOKEN_PREFIX = "tf_"  # noqa: S105  # nosec B105
 _bearer = HTTPBearer(auto_error=False)
+
+# Every request hashed the token and hit the DB to find the user. Cache
+# token-hash -> user id for 5 minutes to take load off PostgreSQL.
+_TOKEN_CACHE: dict[str, tuple[int, float]] = {}
+_TOKEN_CACHE_TTL_S = 300.0
 
 
 def generate_token() -> str:
@@ -41,7 +47,15 @@ def get_current_user(
 ) -> User:
     if credentials is None or not credentials.credentials.startswith(TOKEN_PREFIX):
         raise _unauthorized()
-    user = db.scalar(select(User).where(User.token_hash == hash_token(credentials.credentials)))
+    token_hash = hash_token(credentials.credentials)
+    cached = _TOKEN_CACHE.get(token_hash)
+    user: User | None
+    if cached is not None and time.monotonic() - cached[1] < _TOKEN_CACHE_TTL_S:
+        user = db.get(User, cached[0])
+    else:
+        user = db.scalar(select(User).where(User.token_hash == token_hash))
+        if user is not None:
+            _TOKEN_CACHE[token_hash] = (user.id, time.monotonic())
     if user is None:
         raise _unauthorized()
     return user
