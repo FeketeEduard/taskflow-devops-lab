@@ -107,3 +107,10 @@ def test_duplicate_username_conflicts(client: TestClient) -> None:
 @pytest.mark.parametrize("username", ["ab", "UPPER", "has space", "x" * 33, "semi;colon"])
 def test_invalid_usernames_are_rejected(client: TestClient, username: str) -> None:
     assert client.post("/api/v1/users", json={"username": username}).status_code == 422
+
+
+def test_import_tasks_from_yaml(client: TestClient, alice: dict[str, str]) -> None:
+    body = "- title: Write docs\n  priority: 2\n- title: Fix bug\n"
+    response = client.post("/api/v1/tasks/import", content=body, headers=alice)
+    assert response.status_code == 201
+    assert [t["title"] for t in response.json()] == ["Write docs", "Fix bug"]

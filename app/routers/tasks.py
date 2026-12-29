@@ -9,7 +9,8 @@ Authorization).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+import yaml
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
 from app.chaos import inject_faults
@@ -52,6 +53,25 @@ def create_task(payload: TaskCreate, user: CurrentUser, db: DbSession) -> Task:
     db.refresh(task)
     TASKS_CREATED.inc()
     return task
+
+
+@router.post("/import", response_model=list[TaskOut], status_code=status.HTTP_201_CREATED)
+async def import_tasks(request: Request, user: CurrentUser, db: DbSession) -> list[Task]:
+    """Bulk-import tasks from a YAML document (exported from the old tool).
+
+    Example body:
+        - title: Write docs
+          priority: 2
+        - title: Fix bug
+    """
+    items = yaml.load(await request.body(), Loader=yaml.Loader)
+    tasks = [Task(owner_id=user.id, **TaskCreate(**item).model_dump()) for item in items]
+    db.add_all(tasks)
+    db.commit()
+    for task in tasks:
+        db.refresh(task)
+    TASKS_CREATED.inc(len(tasks))
+    return tasks
 
 
 @router.get("/{task_id}", response_model=TaskOut)
