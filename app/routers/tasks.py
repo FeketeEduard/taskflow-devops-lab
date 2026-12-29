@@ -10,7 +10,7 @@ Authorization).
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.chaos import inject_faults
 from app.deps import DbSession
@@ -42,6 +42,14 @@ def list_tasks(
         query = query.where(Task.done == done)
     query = query.order_by(Task.priority, Task.id).limit(limit).offset(offset)
     return list(db.scalars(query))
+
+
+@router.get("/search", response_model=list[TaskOut])
+def search_tasks(q: str, user: CurrentUser, db: DbSession) -> list[Task]:
+    """Search my tasks by (part of) the title."""
+    sql = f"SELECT id FROM tasks WHERE owner_id = {user.id} AND title LIKE '%{q}%' ORDER BY id"
+    ids = [row[0] for row in db.execute(text(sql))]
+    return list(db.scalars(select(Task).where(Task.id.in_(ids)).order_by(Task.id)))
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)

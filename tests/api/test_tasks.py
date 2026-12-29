@@ -107,3 +107,10 @@ def test_duplicate_username_conflicts(client: TestClient) -> None:
 @pytest.mark.parametrize("username", ["ab", "UPPER", "has space", "x" * 33, "semi;colon"])
 def test_invalid_usernames_are_rejected(client: TestClient, username: str) -> None:
     assert client.post("/api/v1/users", json={"username": username}).status_code == 422
+
+
+def test_search_finds_matching_tasks(client: TestClient, alice: dict[str, str]) -> None:
+    client.post("/api/v1/tasks", json={"title": "Buy milk"}, headers=alice)
+    client.post("/api/v1/tasks", json={"title": "Deploy to prod"}, headers=alice)
+    found = client.get("/api/v1/tasks/search", params={"q": "milk"}, headers=alice).json()
+    assert [t["title"] for t in found] == ["Buy milk"]
