@@ -148,7 +148,9 @@ jobs:
           bandit -c pyproject.toml -r app -f sarif -o bandit.sarif --exit-zero
           bandit -c pyproject.toml -r app
       - name: Gitleaks (secrets in code and git history)
-        run: gitleaks git --redact --verbose --report-format sarif --report-path gitleaks.sarif .
+        # --log-opts=HEAD: scan the history of the commit under test (main + this PR),
+        # not every branch in the repo - another branch's leak is that branch's PR to fail.
+        run: gitleaks git --log-opts=HEAD --redact --verbose --report-format sarif --report-path gitleaks.sarif .
       - name: pip-audit (known CVEs in dependencies)
         run: |
           pip-audit --require-hashes --disable-pip -r requirements.txt --desc on

@@ -39,7 +39,7 @@ fmt: install ## Auto-format and auto-fix
 security: install ## Bandit + pip-audit + gitleaks
 	bandit -c pyproject.toml -r app
 	pip-audit --require-hashes --disable-pip -r requirements.txt
-	gitleaks git --redact .
+	gitleaks git --log-opts=HEAD --redact .
 
 .PHONY: ci
 ci: install ## Run every CI gate locally with a scoreboard

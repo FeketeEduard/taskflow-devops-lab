@@ -28,7 +28,7 @@ run "shellcheck"         shellcheck  bash -c 'shellcheck scripts/*.sh scripts/*/
 run "pytest + coverage"  pytest      pytest -q --cov
 run "bandit (SAST)"      bandit      bandit -q -c pyproject.toml -r app
 run "pip-audit (CVEs)"   pip-audit   pip-audit --require-hashes --disable-pip -r requirements.txt
-run "gitleaks (secrets)" gitleaks    gitleaks git --redact --no-banner .
+run "gitleaks (secrets)" gitleaks    gitleaks git --log-opts=HEAD --redact --no-banner .
 run "hadolint"           hadolint    hadolint Dockerfile
 # shellcheck disable=SC2016  # $o must expand inside the inner bash, not here
 run "kubeconform"        kubeconform bash -c 'for o in local staging production; do kustomize build k8s/overlays/$o | kubeconform -strict -summary || exit 1; done'
