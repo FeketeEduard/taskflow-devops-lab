@@ -4,7 +4,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - serviceaccount.yaml
-  - configmap.yaml
   - deployment.yaml
   - service.yaml
   - hpa.yaml
@@ -15,3 +14,18 @@ labels:
       app.kubernetes.io/part-of: taskflow
       app.kubernetes.io/managed-by: kustomize
     includeSelectors: false
+# Non-secret settings. A *generator* (instead of a plain ConfigMap file) appends
+# a hash of the content to the name, e.g. taskflow-config-7g2h9k4c5m. Changing a
+# value therefore creates a NEW ConfigMap and triggers a rolling update, and
+# `kubectl rollout undo` brings back pods that point at the OLD ConfigMap.
+# With a plain ConfigMap, config changes are invisible until pods restart and
+# rollbacks keep the broken config.
+configMapGenerator:
+  - name: taskflow-config
+    literals:
+      - TASKFLOW_ENVIRONMENT=local
+      - TASKFLOW_LOG_LEVEL=INFO
+      - TASKFLOW_ENABLE_DOCS=true
+      # Incident labs flip these (see docs/labs/10-incident-response.md)
+      - TASKFLOW_CHAOS_ERROR_RATE=0
+      - TASKFLOW_CHAOS_LATENCY_MS=0

@@ -16,17 +16,13 @@ images:
   - name: taskflow
     newName: europe-west1-docker.pkg.dev/YOUR_PROJECT_ID/taskflow/taskflow
     newTag: replaced-by-cd
+configMapGenerator:
+  - name: taskflow-config
+    behavior: merge
+    literals:
+      - TASKFLOW_ENVIRONMENT=production
+      - TASKFLOW_ENABLE_DOCS=false
 patches:
-  - target:
-      kind: ConfigMap
-      name: taskflow-config
-    patch: |-
-      - op: replace
-        path: /data/TASKFLOW_ENVIRONMENT
-        value: production
-      - op: replace
-        path: /data/TASKFLOW_ENABLE_DOCS
-        value: "false"
   - target:
       kind: HorizontalPodAutoscaler
       name: taskflow

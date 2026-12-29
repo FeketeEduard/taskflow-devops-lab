@@ -15,14 +15,9 @@ images:
   - name: taskflow
     newName: taskflow                # built locally and loaded with `kind load docker-image`
     newTag: local
-patches:
-  - target:
-      kind: ConfigMap
-      name: taskflow-config
-    patch: |-
-      - op: replace
-        path: /data/TASKFLOW_ENVIRONMENT
-        value: local
-      - op: replace
-        path: /data/TASKFLOW_LOG_LEVEL
-        value: DEBUG
+configMapGenerator:
+  - name: taskflow-config
+    behavior: merge
+    literals:
+      - TASKFLOW_ENVIRONMENT=local
+      - TASKFLOW_LOG_LEVEL=DEBUG
