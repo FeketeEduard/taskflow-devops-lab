@@ -1,0 +1,24 @@
+# Adds a label to every PR based on the prefix of its title (feat:, fix:, chore: ...)
+name: PR labeler
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize]
+
+permissions: write-all
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Label by title prefix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Labeling PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}"
+          label=$(echo "${{ github.event.pull_request.title }}" | cut -d: -f1)
+          gh pr edit ${{ github.event.pull_request.number }} --add-label "$label"
