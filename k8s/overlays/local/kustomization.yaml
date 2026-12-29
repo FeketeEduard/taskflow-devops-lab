@@ -1,0 +1,28 @@
+# Local kind cluster:  kubectl apply -k k8s/overlays/local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taskflow
+resources:
+  - namespace.yaml
+  - ../../base
+  - ../../postgres
+labels:
+  - pairs:
+      environment: local
+    includeSelectors: false
+    includeTemplates: true
+images:
+  - name: taskflow
+    newName: taskflow                # built locally and loaded with `kind load docker-image`
+    newTag: local
+patches:
+  - target:
+      kind: ConfigMap
+      name: taskflow-config
+    patch: |-
+      - op: replace
+        path: /data/TASKFLOW_ENVIRONMENT
+        value: local
+      - op: replace
+        path: /data/TASKFLOW_LOG_LEVEL
+        value: DEBUG

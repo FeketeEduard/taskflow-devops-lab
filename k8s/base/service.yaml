@@ -1,0 +1,17 @@
+# Stable virtual IP + DNS name ("taskflow") in front of the changing pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskflow
+  labels:
+    app.kubernetes.io/name: taskflow
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP                    # internal only; reach it with `kubectl port-forward`
+  selector:
+    app.kubernetes.io/name: taskflow
+    app.kubernetes.io/component: api
+  ports:
+    - name: http                     # the ServiceMonitor refers to this port name
+      port: 80
+      targetPort: http

@@ -1,0 +1,11 @@
+# Pod Security Admission: the "restricted" profile rejects privileged pods,
+# root users, hostPath volumes, etc. at the API level - a safety net under
+# the securityContext settings in the manifests.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskflow-prod
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted

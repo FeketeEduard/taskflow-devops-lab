@@ -1,0 +1,20 @@
+# Tells the Prometheus Operator: "scrape every Service labelled
+# app.kubernetes.io/name=taskflow in these namespaces, on its port named http".
+# This replaces the static scrape_configs used in docker compose.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: taskflow
+  labels:
+    app.kubernetes.io/name: taskflow
+spec:
+  namespaceSelector:
+    matchNames: [taskflow, taskflow-staging, taskflow-prod]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: taskflow
+      app.kubernetes.io/component: api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

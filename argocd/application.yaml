@@ -1,0 +1,31 @@
+# OPTIONAL lab (GitOps): Argo CD runs INSIDE the cluster and continuously makes
+# the cluster match what is in git. Push to git = deploy; manual kubectl edits
+# are reverted automatically (self-heal). Compare with the push-based cd.yml.
+#
+# Install Argo CD on kind:
+#   kubectl create namespace argocd
+#   kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+# Edit repoURL below, then:
+#   kubectl apply -f argocd/application.yaml
+# UI: kubectl -n argocd port-forward svc/argocd-server 8443:443   (user admin)
+#     password: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskflow-local
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/YOUR-GITHUB-USER/taskflow-devops-lab.git
+    targetRevision: main
+    path: k8s/overlays/local
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskflow
+  syncPolicy:
+    automated:
+      prune: true    # delete resources that were removed from git
+      selfHeal: true # undo manual changes made with kubectl
+    syncOptions:
+      - CreateNamespace=true

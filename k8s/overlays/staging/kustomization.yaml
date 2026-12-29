@@ -1,0 +1,26 @@
+# GKE staging. The CD pipeline pins the exact image digest with:
+#   kustomize edit set image taskflow=<registry>/taskflow@sha256:<digest>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taskflow-staging
+resources:
+  - namespace.yaml
+  - ../../base
+  - ../../postgres
+labels:
+  - pairs:
+      environment: staging
+    includeSelectors: false
+    includeTemplates: true
+images:
+  - name: taskflow
+    newName: europe-west1-docker.pkg.dev/YOUR_PROJECT_ID/taskflow/taskflow
+    newTag: replaced-by-cd
+patches:
+  - target:
+      kind: ConfigMap
+      name: taskflow-config
+    patch: |-
+      - op: replace
+        path: /data/TASKFLOW_ENVIRONMENT
+        value: staging

@@ -1,0 +1,9 @@
+# In-cluster PostgreSQL for learning. In a real company you would usually use a
+# managed database (Cloud SQL on GCP): backups, failover and patching included.
+# Here it keeps costs at ~0 and teaches StatefulSets + PersistentVolumes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - statefulset.yaml
+  - service.yaml
+  - networkpolicy.yaml

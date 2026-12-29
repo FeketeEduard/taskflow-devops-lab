@@ -1,0 +1,36 @@
+# GKE production. Same manifests as staging (that is the point of a staging
+# environment); only the settings below differ.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taskflow-prod
+resources:
+  - namespace.yaml
+  - ../../base
+  - ../../postgres
+labels:
+  - pairs:
+      environment: production
+    includeSelectors: false
+    includeTemplates: true
+images:
+  - name: taskflow
+    newName: europe-west1-docker.pkg.dev/YOUR_PROJECT_ID/taskflow/taskflow
+    newTag: replaced-by-cd
+patches:
+  - target:
+      kind: ConfigMap
+      name: taskflow-config
+    patch: |-
+      - op: replace
+        path: /data/TASKFLOW_ENVIRONMENT
+        value: production
+      - op: replace
+        path: /data/TASKFLOW_ENABLE_DOCS
+        value: "false"
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: taskflow
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 6

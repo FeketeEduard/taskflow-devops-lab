@@ -1,0 +1,12 @@
+# PodDisruptionBudget: during voluntary disruptions (node upgrades, `kubectl drain`)
+# Kubernetes must keep at least one API pod running.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: taskflow
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: taskflow
+      app.kubernetes.io/component: api

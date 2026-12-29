@@ -1,0 +1,17 @@
+# Base = what every environment has in common. Overlays (../overlays/*)
+# change only what differs: namespace, image, replicas, settings.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: taskflow
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
