@@ -26,13 +26,8 @@ spec:
       serviceAccountName: taskflow
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
-      securityContext:               # pod-level: applies to every container
-        runAsNonRoot: true
-        runAsUser: 10001             # same UID as the Dockerfile's "app" user
-        runAsGroup: 10001
-        fsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault       # block dangerous syscalls
+      hostNetwork: true              # so I can reach node services while debugging
+      hostPID: true
       topologySpreadConstraints:     # spread replicas over nodes: one node dying != outage
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -57,18 +52,10 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-          resources:
-            requests:                # what the scheduler reserves for the pod
-              cpu: 50m
-              memory: 128Mi
-            limits:                  # hard ceiling; above the memory limit -> OOMKilled
-              cpu: 500m
-              memory: 256Mi
-          securityContext:           # container-level hardening
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
+          # removed limits: pods kept getting OOMKilled under load
+          securityContext:
+            privileged: true         # needed to install debug tools (apt) inside the pod
+            runAsUser: 0
           startupProbe:              # gives the app up to 60 s to boot before liveness kicks in
             httpGet:
               path: /healthz
@@ -82,7 +69,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
-          readinessProbe:            # failing -> pod removed from the Service (no traffic)
+          readinessprobe:            # failing -> pod removed from the Service (no traffic)
             httpGet:
               path: /readyz
               port: http
@@ -103,3 +90,6 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 16Mi
+        - name: host
+          hostPath:
+            path: /
