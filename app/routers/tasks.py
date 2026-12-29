@@ -69,6 +69,25 @@ def update_task(task_id: int, payload: TaskUpdate, user: CurrentUser, db: DbSess
     return task
 
 
+@router.post("/{task_id}/copy", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
+def copy_task(task_id: int, user: CurrentUser, db: DbSession) -> Task:
+    """Duplicate a task (handy for recurring work)."""
+    source = db.get(Task, task_id)
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    copy = Task(
+        owner_id=user.id,
+        title=f"{source.title} (copy)"[:200],
+        description=source.description,
+        priority=source.priority,
+    )
+    db.add(copy)
+    db.commit()
+    db.refresh(copy)
+    TASKS_CREATED.inc()
+    return copy
+
+
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(task_id: int, user: CurrentUser, db: DbSession) -> Response:
     task = _get_owned_task(db, user, task_id)
