@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id        = "taskflow-lab-123456"
+github_owner      = "your-github-user"
+github_repo       = "taskflow-devops-lab"
+
+# Optional but STRONGLY recommended: e-mail alerts when spending grows.
+# Find it with: gcloud billing accounts list
+billing_account_id = ""
+monthly_budget     = 25
+
+# Defaults you may want to change:
+# region     = "europe-west1"
+# zone       = "europe-west1-b"
+# node_count = 2
+# use_spot   = true
