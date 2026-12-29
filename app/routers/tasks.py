@@ -10,7 +10,7 @@ Authorization).
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.chaos import inject_faults
 from app.deps import DbSession
@@ -52,6 +52,15 @@ def create_task(payload: TaskCreate, user: CurrentUser, db: DbSession) -> Task:
     db.refresh(task)
     TASKS_CREATED.inc()
     return task
+
+
+@router.post("/complete-all")
+def complete_all(user: CurrentUser, db: DbSession) -> dict[str, int]:
+    """Mark all my open tasks as done ("inbox zero" button)."""
+    open_tasks = list(db.scalars(select(Task.id).where(Task.done.is_(False))))
+    db.execute(update(Task).where(Task.id.in_(open_tasks)).values(done=True))
+    db.commit()
+    return {"completed": len(open_tasks)}
 
 
 @router.get("/{task_id}", response_model=TaskOut)
