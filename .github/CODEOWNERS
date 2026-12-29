@@ -1,0 +1,8 @@
+# Code owners are requested for review automatically, and with a ruleset that
+# requires code-owner review, changes to these paths cannot merge without them.
+# Replace YOUR-GITHUB-USER with your username, then uncomment.
+#
+# /.github/     @YOUR-GITHUB-USER
+# /terraform/   @YOUR-GITHUB-USER
+# /k8s/         @YOUR-GITHUB-USER
+# /tests/       @YOUR-GITHUB-USER

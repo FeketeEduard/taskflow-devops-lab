@@ -1,0 +1,15 @@
+extends: default
+ignore: |
+  .venv/
+  .tools/
+  terraform/.terraform/
+rules:
+  line-length:
+    max: 160
+  document-start: disable
+  comments:
+    min-spaces-from-content: 1
+  truthy:
+    check-keys: false # GitHub Actions uses the key "on:"
+  indentation:
+    indent-sequences: consistent

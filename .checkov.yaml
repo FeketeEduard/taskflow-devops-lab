@@ -1,0 +1,11 @@
+# Checkov configuration. EVERY skipped check needs a reason; reviewers read this file.
+compact: true
+quiet: true
+skip-download: true # don't contact the Prisma Cloud API
+skip-check:
+  # Image digests are injected at deploy time by scripts/ci/deploy.sh
+  # (kustomize edit set image taskflow=...@sha256:...). The base manifest
+  # cannot contain a digest that does not exist yet.
+  - CKV_K8S_43
+  # imagePullPolicy=Always is only useful with mutable tags; we deploy immutable digests.
+  - CKV_K8S_15

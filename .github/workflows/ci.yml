@@ -1,0 +1,302 @@
+# Continuous Integration: every pull request must pass ALL of these gates
+# before it can be merged. On pushes to main, cd.yml calls this same workflow
+# first ("workflow_call"), so main is tested with exactly the same checks.
+#
+# Security notes (read them, they are interview material):
+#  * Every third-party action is pinned to a full commit SHA, not a tag. Tags
+#    can be moved by whoever controls the repo - in March 2026 attackers did
+#    exactly that to a popular scanner's action. The comment shows the version.
+#  * permissions: read-only by default; jobs ask only for what they need.
+#  * persist-credentials: false - the checkout token is not left on disk for
+#    later steps (or a compromised dependency) to steal.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # Cancel superseded runs on PRs (saves minutes); never cancel runs on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.13"
+  TOOLS_BIN: ${{ github.workspace }}/.bin
+
+jobs:
+  lint:
+    name: Lint & type-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies (hash-checked)
+        run: pip install --require-hashes -r requirements-dev.txt
+      - name: Ruff lint
+        run: ruff check --output-format=github .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Mypy (strict)
+        run: mypy app
+      - name: YAML lint
+        run: yamllint --strict .
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh scripts/*/*.sh
+      - name: Generated files are up to date
+        run: |
+          python3 scripts/gen-prometheusrule.py
+          python3 monitoring/grafana/build_dashboard.py
+          git diff --exit-code -- k8s/monitoring monitoring/grafana/dashboards \
+            || { echo "::error::Generated files are stale - run the generators and commit the result"; exit 1; }
+
+  test:
+    name: Unit & API tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - name: pytest with coverage gate (fail_under in pyproject.toml)
+        run: pytest --cov --cov-report=xml --cov-report=term --junitxml=reports/junit.xml
+      - name: Coverage summary
+        if: ${{ !cancelled() }}
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-reports
+          path: |
+            reports/junit.xml
+            coverage.xml
+          retention-days: 7
+
+  integration:
+    name: Integration tests (PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # A real PostgreSQL next to the job, reachable on localhost:5432.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_DB: taskflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U taskflow"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TASKFLOW_TEST_DATABASE_URL: postgresql+psycopg://taskflow:ci-only-throwaway@localhost:5432/taskflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - name: Full test suite against PostgreSQL
+        run: pytest -p no:cacheprovider
+
+  security:
+    name: SAST, secrets & dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload findings to the repo's Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: a secret deleted in a later commit is still leaked
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - name: Install pinned scanners
+        run: |
+          BIN_DIR="$TOOLS_BIN" scripts/ci/install-tools.sh gitleaks
+          echo "$TOOLS_BIN" >> "$GITHUB_PATH"
+      - name: Bandit (Python SAST)
+        run: |
+          bandit -c pyproject.toml -r app -f sarif -o bandit.sarif --exit-zero
+          bandit -c pyproject.toml -r app
+      - name: Gitleaks (secrets in code and git history)
+        run: gitleaks git --redact --verbose --report-format sarif --report-path gitleaks.sarif .
+      - name: pip-audit (known CVEs in dependencies)
+        run: |
+          pip-audit --require-hashes --disable-pip -r requirements.txt --desc on
+          pip-audit --require-hashes --disable-pip -r requirements-dev.txt
+      - name: Upload Bandit results
+        if: ${{ !cancelled() && hashFiles('bandit.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true # forks / private repos without code scanning
+        with:
+          sarif_file: bandit.sarif
+          category: bandit
+      - name: Upload Gitleaks results
+        if: ${{ !cancelled() && hashFiles('gitleaks.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Compares the dependency changes of THIS PR against GitHub's advisory
+      # database and fails if the PR introduces a known-vulnerable package.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+  iac:
+    name: Dockerfile, Kubernetes & Terraform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned linters
+        run: |
+          BIN_DIR="$TOOLS_BIN" scripts/ci/install-tools.sh hadolint kubeconform tflint
+          echo "$TOOLS_BIN" >> "$GITHUB_PATH"
+      - name: Hadolint (Dockerfile best practices)
+        run: hadolint Dockerfile
+      - name: Kubeconform (manifests valid against the Kubernetes API schema)
+        run: |
+          for overlay in local staging production; do
+            echo "--- $overlay"
+            kubectl kustomize "k8s/overlays/$overlay" | kubeconform -strict -summary
+          done
+          kubectl kustomize k8s/monitoring | kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+      - name: Checkov (security policies for Dockerfile, Kubernetes, Terraform, workflows)
+        run: scripts/ci/run-checkov.sh
+      - name: Prometheus rules - syntax and unit tests
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/rules:ro" --entrypoint promtool \
+            prom/prometheus:v3.17.0 test rules /rules/alerts.test.yml
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: Terraform fmt / validate
+        run: |
+          terraform -chdir=terraform fmt -check -recursive -diff
+          terraform -chdir=terraform init -backend=false -input=false
+          terraform -chdir=terraform validate
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # avoids API rate limits when downloading the ruleset
+        run: |
+          tflint --chdir=terraform --init
+          tflint --chdir=terraform --format compact
+
+  workflows:
+    name: Workflow security (actionlint, zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint
+        run: |
+          BIN_DIR="$TOOLS_BIN" scripts/ci/install-tools.sh actionlint
+          echo "$TOOLS_BIN" >> "$GITHUB_PATH"
+      - name: actionlint (syntax, expressions, shell scripts inside run:)
+        run: actionlint -color
+      - name: zizmor (injection, excessive permissions, unpinned actions, dangerous triggers)
+        run: pipx run --spec zizmor==1.33.1 zizmor --offline --min-severity medium .github/workflows
+
+  build:
+    name: Build image, Trivy scan, container smoke test
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build (not pushed - CD does that)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: taskflow:local
+          build-args: APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Trivy - fail on fixable HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.70.0 # pinned scanner binary too, not "latest"
+          image-ref: taskflow:local
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true # nothing we can do about CVEs without a fix yet
+          exit-code: "1"
+      - name: Start app + PostgreSQL with docker compose
+        env:
+          POSTGRES_PASSWORD: ci-only-throwaway
+          GRAFANA_ADMIN_PASSWORD: ci-only-throwaway
+        run: docker compose up -d --no-build --wait postgres app
+      - name: Smoke test the running container
+        run: scripts/smoke-test.sh http://localhost:8000
+      - name: Container logs (on failure)
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: ci-only-throwaway
+          GRAFANA_ADMIN_PASSWORD: ci-only-throwaway
+        run: docker compose logs app postgres
+
+  # One stable check name for branch protection, whatever jobs we add later.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, test, integration, security, dependency-review, iac, workflows, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: All required jobs succeeded (or were skipped)
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do
+            [[ "$r" == "success" || "$r" == "skipped" ]] || exit 1
+          done
