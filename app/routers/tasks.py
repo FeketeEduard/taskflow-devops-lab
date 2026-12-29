@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from app.chaos import inject_faults
+from app import notify
 from app.deps import DbSession
 from app.models import Task, User
 from app.observability import TASKS_CREATED
@@ -51,6 +52,7 @@ def create_task(payload: TaskCreate, user: CurrentUser, db: DbSession) -> Task:
     db.commit()
     db.refresh(task)
     TASKS_CREATED.inc()
+    notify.task_created(task.title)
     return task
 
 
