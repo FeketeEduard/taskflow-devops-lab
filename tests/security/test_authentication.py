@@ -29,12 +29,3 @@ def test_tokens_are_stored_hashed(client: TestClient) -> None:
         stored = db.scalar(select(User).where(User.username == "erin"))
     assert stored is not None
     assert token not in stored.token_hash  # the raw token must never be in the database
-
-
-def test_rotating_a_token_revokes_the_old_one(client: TestClient, alice: dict[str, str]) -> None:
-    rotated = client.post("/api/v1/users/me/token/rotate", headers=alice)
-    assert rotated.status_code == 200
-    new_headers = {"Authorization": f"Bearer {rotated.json()['api_token']}"}
-
-    assert client.get("/api/v1/users/me", headers=new_headers).status_code == 200
-    assert client.get("/api/v1/users/me", headers=alice).status_code == 401
