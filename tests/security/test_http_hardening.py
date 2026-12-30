@@ -29,7 +29,17 @@ def test_docs_can_be_disabled_for_production() -> None:
 def test_docs_page_gets_its_own_csp(client: TestClient) -> None:
     response = client.get("/docs")
     assert response.status_code == 200
-    assert "cdn.jsdelivr.net" in response.headers["Content-Security-Policy"]
+    # Parse the policy into {directive: [sources]} and pin it exactly.
+    # A substring check would also pass for "cdn.jsdelivr.net.evil.example",
+    # and would not notice if someone loosened the policy (e.g. added "*").
+    header = response.headers["Content-Security-Policy"]
+    policy = {name: sources for name, *sources in (d.split() for d in header.split(";"))}
+    assert policy == {
+        "default-src": ["'self'"],
+        "script-src": ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+        "style-src": ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+        "img-src": ["'self'", "data:", "https:"],
+    }
 
 
 def test_unhandled_errors_do_not_leak_details(client: TestClient) -> None:
