@@ -20,7 +20,8 @@ COPY requirements.txt .
 # --require-hashes: refuse any package whose checksum differs from the lock
 # file (protects against a tampered package on PyPI or a MITM).
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --require-hashes -r requirements.txt
+    && /opt/venv/bin/pip install --require-hashes -r requirements.txt \
+    && /opt/venv/bin/pip uninstall --yes pip
 
 # ---------------------------------------------------------------- runtime
 FROM python:${PYTHON_VERSION}-slim AS runtime
@@ -38,7 +39,10 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 # A dedicated, unprivileged user with a fixed UID. Kubernetes'
 # runAsNonRoot check needs a numeric UID, and a fixed one makes file
 # permissions predictable across environments.
-RUN groupadd --system --gid 10001 app \
+# The app never runs pip: removing it removes the libraries it bundles
+# (urllib3, msgpack, setuptools) and their CVEs, and one tool an attacker could use.
+RUN python -m pip uninstall --yes pip \
+    && groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 WORKDIR /srv
