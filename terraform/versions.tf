@@ -4,7 +4,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 7.0" # any 7.x; Dependabot will propose the next major (8.x) as a PR
+      version = "~> 8.12" # any 7.x; Dependabot will propose the next major (8.x) as a PR
     }
   }
 
