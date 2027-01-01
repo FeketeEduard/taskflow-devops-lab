@@ -107,3 +107,24 @@ def test_duplicate_username_conflicts(client: TestClient) -> None:
 @pytest.mark.parametrize("username", ["ab", "UPPER", "has space", "x" * 33, "semi;colon"])
 def test_invalid_usernames_are_rejected(client: TestClient, username: str) -> None:
     assert client.post("/api/v1/users", json={"username": username}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "   ",  # spaces
+        "\t\n",  # tabs and newlines
+        "\u00a0",  # non-breaking space: looks empty, but it is not ""
+    ],
+)
+def test_whitespace_title_is_rejected(client: TestClient, alice: dict[str, str], title: str) -> None:
+    response = client.post("/api/v1/tasks", json={"title": title}, headers=alice)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "title"]
+
+
+@pytest.mark.parametrize("title", ["user name", "  Learn Kubernetes  "])
+def test_title_with_real_text_is_accepted(client: TestClient, alice: dict[str, str], title: str) -> None:
+    response = client.post("/api/v1/tasks", json={"title": title}, headers=alice)
+    assert response.status_code == 201
+    assert response.json()["title"] == title.strip()
