@@ -57,3 +57,17 @@ def test_listing_only_shows_own_tasks(
 def test_every_protected_endpoint_requires_a_token(client: TestClient, method: str, path: str) -> None:
     response = client.request(method, path, json={"title": "x"})
     assert response.status_code == 401
+
+
+def test_patch_cannot_change_the_owner(
+    client: TestClient, alice: dict[str, str], bob: dict[str, str], alice_task: dict[str, object]
+) -> None:
+    bob_id = client.get("/api/v1/users/me", headers=bob).json()["id"]
+    url = f"/api/v1/tasks/{alice_task['id']}"
+
+    response = client.patch(url, json={"title": "renamed", "owner_id": bob_id}, headers=alice)
+
+    assert response.status_code in (200, 422)  # ignored or refused are both safe; a crash is not
+    assert client.get(url, headers=alice).status_code == 200  # Alice still owns it
+    assert client.get(url, headers=bob).status_code == 404  # Bob did not receive it
+    assert client.get("/api/v1/tasks", headers=bob).json() == []
