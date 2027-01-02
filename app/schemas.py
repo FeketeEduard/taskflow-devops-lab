@@ -65,3 +65,8 @@ class TaskOut(BaseModel):
     done: bool
     created_at: datetime
     updated_at: datetime
+
+
+class TaskStats(BaseModel):
+    total: int
+    done: int

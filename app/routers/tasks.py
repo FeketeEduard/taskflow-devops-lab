@@ -10,13 +10,13 @@ Authorization).
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.chaos import inject_faults
 from app.deps import DbSession
 from app.models import Task, User
 from app.observability import TASKS_CREATED
-from app.schemas import TaskCreate, TaskOut, TaskUpdate
+from app.schemas import TaskCreate, TaskOut, TaskStats, TaskUpdate
 from app.security import CurrentUser
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"], dependencies=[Depends(inject_faults)])
@@ -52,6 +52,14 @@ def create_task(payload: TaskCreate, user: CurrentUser, db: DbSession) -> Task:
     db.refresh(task)
     TASKS_CREATED.inc()
     return task
+
+
+@router.get("/stats", response_model=TaskStats)
+def task_stats(user: CurrentUser, db: DbSession) -> TaskStats:
+    mine = select(func.count()).select_from(Task).where(Task.owner_id == user.id)
+    total = db.scalar(mine) or 0
+    done = db.scalar(mine.where(Task.done.is_(True))) or 0
+    return TaskStats(total=total, done=done)
 
 
 @router.get("/{task_id}", response_model=TaskOut)
