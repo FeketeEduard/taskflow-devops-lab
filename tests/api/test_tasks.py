@@ -151,4 +151,3 @@ def test_stats_for_a_new_user_are_zero(client: TestClient, alice: dict[str, str]
 
     assert response.status_code == 200
     assert response.json() == {"total": 0, "done": 0}
-

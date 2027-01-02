@@ -61,6 +61,7 @@ def task_stats(user: CurrentUser, db: DbSession) -> TaskStats:
     done = db.scalar(mine.where(Task.done.is_(True))) or 0
     return TaskStats(total=total, done=done)
 
+
 @router.get("/{task_id}", response_model=TaskOut)
 def get_task(task_id: int, user: CurrentUser, db: DbSession) -> Task:
     return _get_owned_task(db, user, task_id)
