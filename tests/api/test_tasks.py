@@ -128,3 +128,27 @@ def test_title_with_real_text_is_accepted(client: TestClient, alice: dict[str, s
     response = client.post("/api/v1/tasks", json={"title": title}, headers=alice)
     assert response.status_code == 201
     assert response.json()["title"] == title.strip()
+
+
+def test_stats_count_all_and_done_tasks(client: TestClient, alice: dict[str, str]) -> None:
+    # Arrange: Alice creates 3 tasks and finishes the first one
+    ids = []
+    for title in ["one", "two", "three"]:
+        created = client.post("/api/v1/tasks", json={"title": title}, headers=alice)
+        ids.append(created.json()["id"])
+    client.patch(f"/api/v1/tasks/{ids[0]}", json={"done": True}, headers=alice)
+
+    # Act: ask for her stats
+    response = client.get("/api/v1/tasks/stats", headers=alice)
+
+    # Assert: the exact answer
+    assert response.status_code == 200
+    assert response.json() == {"total": 3, "done": 1}
+
+
+def test_stats_for_a_new_user_are_zero(client: TestClient, alice: dict[str, str]) -> None:
+    response = client.get("/api/v1/tasks/stats", headers=alice)
+
+    assert response.status_code == 200
+    assert response.json() == {"total": 0, "done": 0}
+

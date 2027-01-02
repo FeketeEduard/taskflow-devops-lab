@@ -45,6 +45,7 @@ def test_listing_only_shows_own_tasks(
 @pytest.mark.parametrize(
     ("method", "path"),
     [
+        ("GET", "/api/v1/tasks/stats"),
         ("GET", "/api/v1/tasks"),
         ("POST", "/api/v1/tasks"),
         ("GET", "/api/v1/tasks/1"),
@@ -71,3 +72,15 @@ def test_patch_cannot_change_the_owner(
     assert client.get(url, headers=alice).status_code == 200  # Alice still owns it
     assert client.get(url, headers=bob).status_code == 404  # Bob did not receive it
     assert client.get("/api/v1/tasks", headers=bob).json() == []
+
+
+def test_stats_only_count_my_own_tasks(
+    client: TestClient, alice: dict[str, str], bob: dict[str, str], alice_task: dict[str, object]
+) -> None:
+    # Arrange: Alice has 1 task and finishes it; Bob creates 1 task of his own
+    client.patch(f"/api/v1/tasks/{alice_task['id']}", json={"done": True}, headers=alice)
+    client.post("/api/v1/tasks", json={"title": "Bob's task"}, headers=bob)
+
+    # Act + Assert: each one sees only their own numbers
+    assert client.get("/api/v1/tasks/stats", headers=bob).json() == {"total": 1, "done": 0}
+    assert client.get("/api/v1/tasks/stats", headers=alice).json() == {"total": 1, "done": 1}
